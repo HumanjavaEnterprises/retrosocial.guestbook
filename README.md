@@ -75,5 +75,23 @@ Signing works with any [NostrKey](https://nostrkey.com) or NIP-07 browser signer
 - Everyone who leaves the default `tag` unchanged shares one global demo wall. Change it for a wall
   of your own.
 
+## Moderation (optional, three tiers)
+Stack as much as you need. Tier 1 works on its own. The owner's own entries (`CONFIG.owner`) are never
+filtered by any tier. The wall shows the last 99 entries.
+
+1. **Keyword + URL filter (`blocklist.js`).** Include it and entries matching hate/slur patterns, or
+   containing a URL, are hidden. Seeded from the shared Lx7 safety list. On by default when included.
+2. **Pubkey moderation + takedowns (`moderation.json`).** A plain JSON the page loads at runtime, so
+   you moderate without touching code:
+   - `allowPubkeys` — if non-empty, ONLY these keys (plus the owner) are shown (allowlist mode).
+   - `blockPubkeys` — keys to hide.
+   - `hideIds` — specific Nostr event ids to take down.
+   Edit it and redeploy.
+3. **Vetted static snapshot (`rebuild.js`, safest).** Run `node rebuild.js` (Node 22+). It pulls the
+   last 99 posts, applies the keyword filter and `moderation.json`, and writes a frozen `wall.json`.
+   Set `CONFIG.mode = 'snapshot'` in `guestbook.html` and the page renders that pre-vetted file and
+   never touches the live feed. Re-run to refresh. Best for a public or brand page: nothing shows that
+   you have not already vetted.
+
 ## License
 MIT. Built by [Humanjava](https://humanjava.com).

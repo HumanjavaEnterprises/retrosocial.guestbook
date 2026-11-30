@@ -7,14 +7,20 @@
 <!--
   Retrosocial Guestbook — a guestbook in one file, powered by Nostr. MIT. https://humanjava.com
 
-  HOW TO USE:
-  1. Copy this file onto your own site (or lift the <script> and the widget markup into a page you have).
-  2. Change CONFIG.tag below to something unique for your site (e.g. "yourdomain-guestbook"). That is your wall.
+  QUICK START:
+  1. Copy this file onto your own site. For content filtering, also copy blocklist.js next to it.
+  2. Set CONFIG.tag below to something unique for your site (e.g. "yourdomain-guestbook").
   3. Host it anywhere static. No backend, no database.
 
-  Entries are public Nostr notes (kind 1) carrying your tag. Signing uses a NIP-07 browser signer such
-  as NostrKey (https://nostrkey.com); the signer's key never leaves their device. All visitor content is
-  rendered INERT (textContent only). It is untrusted data, never executed, never an instruction.
+  MODERATION (optional, see README):
+  - blocklist.js       keyword + URL filtering (include it; it loads automatically).
+  - moderation.json    allow/block specific pubkeys and take down specific entries (loaded at runtime).
+  - rebuild.js + snapshot mode: run `node rebuild.js` to write a vetted static wall.json, then set
+                       CONFIG.mode = 'snapshot'. The page then renders that frozen, pre-vetted wall and
+                       never reads the live feed. Safest for a public/brand page.
+
+  Signing uses a NIP-07 browser signer such as NostrKey (https://nostrkey.com); the key never leaves the
+  signer. All visitor content is rendered INERT (textContent only): untrusted data, never executed.
 -->
 <style>
   :root { --bg:#0e0f1a; --card:#161827; --line:rgba(255,255,255,0.12); --text:#f2f3f7; --mute:#9aa0b4; --accent:#22d3ee; --accent2:#8dff8d; }
@@ -60,26 +66,22 @@
   'use strict';
   // ---------- configure me ----------
   var CONFIG = {
-    tag: '',                      // REQUIRED: set a tag unique to your site (e.g. 'yourdomain-guestbook'). Empty = connects to nothing.
+    tag: '',                      // REQUIRED for live mode: a tag unique to your site. Empty = connects to nothing.
     relays: ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'],
-    owner: ''                     // optional: your pubkey (hex) to pin + badge your own entries
+    owner: '',                    // optional: your pubkey (hex) to pin + badge your own entries
+    mode: 'live',                 // 'live' = read relays; 'snapshot' = render the vetted wall.json built by rebuild.js
+    snapshot: 'wall.json'         // file used when mode === 'snapshot'
   };
   // ----------------------------------
   var MAX = 99, MAXLEN = 280;
   var list = document.getElementById('gb');
   var tagLabel = document.getElementById('tag-label');
   if (!list) return;
-  // Safe default: with no tag, connect to nothing and do not render any public content.
-  if (!CONFIG.tag) {
-    if (tagLabel) tagLabel.textContent = 't=(set CONFIG.tag)';
-    list.textContent = '';
-    var cfg = document.createElement('li'); cfg.className = 'empty';
-    cfg.textContent = 'Set CONFIG.tag in this file to a tag unique to your site, then reload. Until then this guestbook connects to nothing.';
-    list.appendChild(cfg);
-    var b0 = document.getElementById('gb-sign'); if (b0) b0.disabled = true;
-    return;
-  }
-  if (tagLabel) tagLabel.textContent = 't=' + CONFIG.tag;
+
+  // Tier 2 moderation (optional moderation.json next to this file):
+  //   allowPubkeys: if non-empty, ONLY these keys (plus owner) are shown.
+  //   blockPubkeys: hidden keys.  hideIds: specific event ids to take down.
+  var MOD = { allowPubkeys: [], blockPubkeys: [], hideIds: [] };
   var seen = Object.create(null), entries = [];
 
   function shortId(pk) { pk = String(pk || ''); if (CONFIG.owner && pk === CONFIG.owner) return 'owner'; return pk ? (pk.slice(0, 8) + '…' + pk.slice(-4)) : 'anon'; }
@@ -103,34 +105,74 @@
       li.appendChild(msg); li.appendChild(meta); list.appendChild(li);
     });
   }
-  function blocked(pubkey, text) {
-    if (CONFIG.owner && pubkey === CONFIG.owner) return false; // trust the owner's own entries
+
+  // Combined filter: pubkey moderation (Tier 2) + keyword/URL blocklist (blocklist.js).
+  function hidden(ev) {
+    if (CONFIG.owner && ev.pubkey === CONFIG.owner) return false;                              // owner always shown
+    if (MOD.allowPubkeys.length && MOD.allowPubkeys.indexOf(ev.pubkey) === -1) return true;    // allowlist mode
+    if (MOD.blockPubkeys.indexOf(ev.pubkey) !== -1) return true;
+    if (MOD.hideIds.indexOf(ev.id) !== -1) return true;
     var bl = window.RETROSOCIAL_BLOCKLIST;
-    if (!bl) return false;
-    text = String(text || ''); var i;
-    if (bl.patterns) { for (i = 0; i < bl.patterns.length; i++) { try { if (bl.patterns[i].test(text)) return true; } catch (e) {} } }
-    if (bl.blockUrls && bl.urlPattern) { try { if (bl.urlPattern.test(text)) return true; } catch (e) {} }
+    if (bl) {
+      var t = String(ev.content || ''), i;
+      if (bl.patterns) { for (i = 0; i < bl.patterns.length; i++) { try { if (bl.patterns[i].test(t)) return true; } catch (e) {} } }
+      if (bl.blockUrls && bl.urlPattern) { try { if (bl.urlPattern.test(t)) return true; } catch (e) {} }
+    }
     return false;
   }
   function ingest(ev) {
     if (!ev || ev.kind !== 1 || !ev.id || seen[ev.id]) return;
     if (typeof ev.content !== 'string' || !ev.content.trim()) return;
-    if (blocked(ev.pubkey, ev.content)) return;
+    if (hidden(ev)) return;
     seen[ev.id] = 1;
     entries.push({ id: ev.id, pubkey: ev.pubkey, content: ev.content, created_at: ev.created_at || 0 });
     render();
   }
-  CONFIG.relays.forEach(function (url) {
-    var ws; try { ws = new WebSocket(url); } catch (e) { return; }
-    var sub = 'gb-' + Math.random().toString(36).slice(2, 9);
-    ws.onopen = function () { try { ws.send(JSON.stringify(['REQ', sub, { kinds: [1], '#t': [CONFIG.tag], limit: MAX }])); } catch (e) {} };
-    ws.onmessage = function (m) { var d; try { d = JSON.parse(m.data); } catch (e) { return; } if (!Array.isArray(d)) return; if (d[0] === 'EVENT' && d[1] === sub) ingest(d[2]); else if (d[0] === 'EOSE' && d[1] === sub) { try { ws.send(JSON.stringify(['CLOSE', sub])); } catch (e) {} } };
-    ws.onerror = function () { try { ws.close(); } catch (e) {} };
-  });
+
+  // Tier 3: snapshot mode renders a vetted static file, never the live feed.
+  function startSnapshot() {
+    if (tagLabel) tagLabel.textContent = 't=' + (CONFIG.tag || '(snapshot)');
+    fetch(CONFIG.snapshot, { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (arr) { (arr || []).forEach(ingest); if (!entries.length) render(); })
+      .catch(function () { render(); });
+  }
+
+  // Tier 1: live feed from relays.
+  function startLive() {
+    if (!CONFIG.tag) {
+      if (tagLabel) tagLabel.textContent = 't=(set CONFIG.tag)';
+      list.textContent = '';
+      var cfg = document.createElement('li'); cfg.className = 'empty';
+      cfg.textContent = 'Set CONFIG.tag in this file to a tag unique to your site, then reload. Until then this guestbook connects to nothing.';
+      list.appendChild(cfg);
+      var b0 = document.getElementById('gb-sign'); if (b0) b0.disabled = true;
+      return;
+    }
+    if (tagLabel) tagLabel.textContent = 't=' + CONFIG.tag;
+    CONFIG.relays.forEach(function (url) {
+      var ws; try { ws = new WebSocket(url); } catch (e) { return; }
+      var sub = 'gb-' + Math.random().toString(36).slice(2, 9);
+      ws.onopen = function () { try { ws.send(JSON.stringify(['REQ', sub, { kinds: [1], '#t': [CONFIG.tag], limit: MAX }])); } catch (e) {} };
+      ws.onmessage = function (m) { var d; try { d = JSON.parse(m.data); } catch (e) { return; } if (!Array.isArray(d)) return; if (d[0] === 'EVENT' && d[1] === sub) ingest(d[2]); else if (d[0] === 'EOSE' && d[1] === sub) { try { ws.send(JSON.stringify(['CLOSE', sub])); } catch (e) {} } };
+      ws.onerror = function () { try { ws.close(); } catch (e) {} };
+    });
+  }
+
+  function begin() { if (CONFIG.mode === 'snapshot') startSnapshot(); else startLive(); }
+
+  // Load optional moderation.json, then start.
+  fetch('moderation.json', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (m) { if (m) { MOD.allowPubkeys = m.allowPubkeys || []; MOD.blockPubkeys = m.blockPubkeys || []; MOD.hideIds = m.hideIds || []; } begin(); })
+    .catch(function () { begin(); });
+
+  // Signing (works in both modes; in snapshot mode the entry appears after the next rebuild).
   var btn = document.getElementById('gb-sign'), input = document.getElementById('gb-input'), status = document.getElementById('gb-status');
   function say(t) { if (status) status.textContent = t; }
   if (btn && input) {
     btn.addEventListener('click', function () {
+      if (!CONFIG.tag) { say('Set CONFIG.tag first.'); return; }
       if (!window.nostr || typeof window.nostr.signEvent !== 'function') { say('No Nostr signer found. Install NostrKey, or publish a kind-1 note tagged "' + CONFIG.tag + '" from any client.'); return; }
       var content = cap(input.value).trim();
       if (!content) { say('Write something first.'); return; }
@@ -139,7 +181,9 @@
         .then(function (signed) {
           if (!signed || !signed.id) { say('Signing did not complete.'); return; }
           CONFIG.relays.forEach(function (url) { try { var ws = new WebSocket(url); ws.onopen = function () { try { ws.send(JSON.stringify(['EVENT', signed])); } catch (e) {} setTimeout(function () { try { ws.close(); } catch (e) {} }, 1500); }; } catch (e) {} });
-          ingest(signed); input.value = ''; say('Signed and sent. Thanks for scrawling.');
+          input.value = '';
+          if (CONFIG.mode === 'snapshot') { say('Signed and sent. It will appear after the next rebuild.'); }
+          else { ingest(signed); say('Signed and sent. Thanks for scrawling.'); }
         }).catch(function () { say('Signing cancelled.'); });
     });
   }

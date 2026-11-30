@@ -1,0 +1,6 @@
+{
+  "_comment": "Moderation for your guestbook. Pubkeys are 64-char hex (not npub). allowPubkeys: if non-empty, ONLY these keys (plus the owner) are shown (allowlist mode). blockPubkeys: keys to hide. hideIds: specific Nostr event ids to take down. Edit this file and redeploy. rebuild.js also reads it when building a snapshot.",
+  "allowPubkeys": [],
+  "blockPubkeys": [],
+  "hideIds": []
+}
