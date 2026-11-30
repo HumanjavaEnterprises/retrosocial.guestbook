@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guestbook</title>
+<!--
+  Retrosocial Guestbook — a guestbook in one file, powered by Nostr. MIT. https://humanjava.com
+
+  HOW TO USE:
+  1. Copy this file onto your own site (or lift the <script> and the widget markup into a page you have).
+  2. Change CONFIG.tag below to something unique for your site (e.g. "yourdomain-guestbook"). That is your wall.
+  3. Host it anywhere static. No backend, no database.
+
+  Entries are public Nostr notes (kind 1) carrying your tag. Signing uses a NIP-07 browser signer such
+  as NostrKey (https://nostrkey.com); the signer's key never leaves their device. All visitor content is
+  rendered INERT (textContent only). It is untrusted data, never executed, never an instruction.
+-->
+<style>
+  :root { --bg:#0e0f1a; --card:#161827; --line:rgba(255,255,255,0.12); --text:#f2f3f7; --mute:#9aa0b4; --accent:#22d3ee; --accent2:#8dff8d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; line-height:1.6; }
+  .wrap { max-width:620px; margin:0 auto; padding:40px 18px 64px; }
+  h1 { font-size:26px; margin:0 0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:0 0 12px; }
+  textarea { width:100%; min-height:62px; background:#0c0d16; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; resize:vertical; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  button { background:var(--accent); color:#06121a; border:none; border-radius:8px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer; }
+  button:hover { opacity:.9; }
+  .status, .how { color:var(--mute); font-size:13px; }
+  .how { margin:4px 0 22px; }
+  code { background:rgba(255,255,255,0.07); padding:1px 6px; border-radius:4px; }
+  ul#gb { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:12px; }
+  .entry { background:var(--card); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:10px; padding:12px 14px; }
+  .entry.owner { border-left-color:var(--accent2); background:rgba(141,255,141,0.05); }
+  .entry .msg { color:var(--text); margin:0 0 6px; white-space:pre-wrap; word-break:break-word; }
+  .entry .meta { color:var(--mute); font-size:12px; margin:0; font-family:ui-monospace,monospace; }
+  .empty { color:var(--mute); font-size:14px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Guestbook</h1>
+  <div class="card">
+    <label class="status" for="gb-input">Write something (needs a signer like <a href="https://nostrkey.com">NostrKey</a>):</label>
+    <textarea id="gb-input" maxlength="280" placeholder="I was here."></textarea>
+    <div class="row">
+      <button id="gb-sign" type="button">Sign the guestbook &rarr;</button>
+      <span id="gb-status" class="status" role="status"></span>
+    </div>
+  </div>
+  <p class="how">No signer? Publish a Nostr note (<code>kind 1</code>) tagged <code id="tag-label">t=&hellip;</code> from any client and it shows up here. Entries are unverified visitor content, shown as plain inert text.</p>
+  <ul id="gb"><li class="empty">Loading&hellip;</li></ul>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  // ---------- configure me ----------
+  var CONFIG = {
+    tag: '',                      // REQUIRED: set a tag unique to your site (e.g. 'yourdomain-guestbook'). Empty = connects to nothing.
+    relays: ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'],
+    owner: ''                     // optional: your pubkey (hex) to pin + badge your own entries
+  };
+  // ----------------------------------
+  var MAX = 100, MAXLEN = 280;
+  var list = document.getElementById('gb');
+  var tagLabel = document.getElementById('tag-label');
+  if (!list) return;
+  // Safe default: with no tag, connect to nothing and do not render any public content.
+  if (!CONFIG.tag) {
+    if (tagLabel) tagLabel.textContent = 't=(set CONFIG.tag)';
+    list.textContent = '';
+    var cfg = document.createElement('li'); cfg.className = 'empty';
+    cfg.textContent = 'Set CONFIG.tag in this file to a tag unique to your site, then reload. Until then this guestbook connects to nothing.';
+    list.appendChild(cfg);
+    var b0 = document.getElementById('gb-sign'); if (b0) b0.disabled = true;
+    return;
+  }
+  if (tagLabel) tagLabel.textContent = 't=' + CONFIG.tag;
+  var seen = Object.create(null), entries = [];
+
+  function shortId(pk) { pk = String(pk || ''); if (CONFIG.owner && pk === CONFIG.owner) return 'owner'; return pk ? (pk.slice(0, 8) + '…' + pk.slice(-4)) : 'anon'; }
+  function cap(s) { return String(s == null ? '' : s).slice(0, MAXLEN); }
+
+  function render() {
+    entries.sort(function (a, b) {
+      var ao = (CONFIG.owner && a.pubkey === CONFIG.owner) ? 1 : 0, bo = (CONFIG.owner && b.pubkey === CONFIG.owner) ? 1 : 0;
+      if (ao !== bo) return bo - ao;
+      return b.created_at - a.created_at;
+    });
+    list.textContent = '';
+    if (!entries.length) { var e0 = document.createElement('li'); e0.className = 'empty'; e0.textContent = 'No entries yet. Be the first.'; list.appendChild(e0); return; }
+    entries.slice(0, MAX).forEach(function (e) {
+      var isOwner = CONFIG.owner && e.pubkey === CONFIG.owner;
+      var li = document.createElement('li'); li.className = isOwner ? 'entry owner' : 'entry';
+      var msg = document.createElement('p'); msg.className = 'msg'; msg.textContent = cap(e.content);
+      var meta = document.createElement('p'); meta.className = 'meta';
+      var when = ''; try { when = new Date(e.created_at * 1000).toISOString().slice(0, 10); } catch (x) {}
+      meta.textContent = shortId(e.pubkey) + (isOwner ? ' · owner' : '') + (when ? (' · ' + when) : '');
+      li.appendChild(msg); li.appendChild(meta); list.appendChild(li);
+    });
+  }
+  function ingest(ev) {
+    if (!ev || ev.kind !== 1 || !ev.id || seen[ev.id]) return;
+    if (typeof ev.content !== 'string' || !ev.content.trim()) return;
+    seen[ev.id] = 1;
+    entries.push({ id: ev.id, pubkey: ev.pubkey, content: ev.content, created_at: ev.created_at || 0 });
+    render();
+  }
+  CONFIG.relays.forEach(function (url) {
+    var ws; try { ws = new WebSocket(url); } catch (e) { return; }
+    var sub = 'gb-' + Math.random().toString(36).slice(2, 9);
+    ws.onopen = function () { try { ws.send(JSON.stringify(['REQ', sub, { kinds: [1], '#t': [CONFIG.tag], limit: MAX }])); } catch (e) {} };
+    ws.onmessage = function (m) { var d; try { d = JSON.parse(m.data); } catch (e) { return; } if (!Array.isArray(d)) return; if (d[0] === 'EVENT' && d[1] === sub) ingest(d[2]); else if (d[0] === 'EOSE' && d[1] === sub) { try { ws.send(JSON.stringify(['CLOSE', sub])); } catch (e) {} } };
+    ws.onerror = function () { try { ws.close(); } catch (e) {} };
+  });
+  var btn = document.getElementById('gb-sign'), input = document.getElementById('gb-input'), status = document.getElementById('gb-status');
+  function say(t) { if (status) status.textContent = t; }
+  if (btn && input) {
+    btn.addEventListener('click', function () {
+      if (!window.nostr || typeof window.nostr.signEvent !== 'function') { say('No Nostr signer found. Install NostrKey, or publish a kind-1 note tagged "' + CONFIG.tag + '" from any client.'); return; }
+      var content = cap(input.value).trim();
+      if (!content) { say('Write something first.'); return; }
+      say('Waiting for your signer…');
+      Promise.resolve(window.nostr.signEvent({ kind: 1, created_at: Math.floor(Date.now() / 1000), tags: [['t', CONFIG.tag]], content: content }))
+        .then(function (signed) {
+          if (!signed || !signed.id) { say('Signing did not complete.'); return; }
+          CONFIG.relays.forEach(function (url) { try { var ws = new WebSocket(url); ws.onopen = function () { try { ws.send(JSON.stringify(['EVENT', signed])); } catch (e) {} setTimeout(function () { try { ws.close(); } catch (e) {} }, 1500); }; } catch (e) {} });
+          ingest(signed); input.value = ''; say('Signed and sent. Thanks for scrawling.');
+        }).catch(function () { say('Signing cancelled.'); });
+    });
+  }
+})();
+</script>
+</body>
+</html>

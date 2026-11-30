@@ -22,11 +22,34 @@ signed by your own key, stored on open relays, with no server to run and nobody 
 
 ```js
 var CONFIG = {
-  tag: 'nostr-guestbook-demo',  // CHANGE THIS to something unique for your site
+  tag: '',                      // REQUIRED: set a tag unique to your site. Empty = connects to nothing.
   relays: ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'],
   owner: ''                     // optional: your pubkey (hex) to pin + badge your own entries
 };
 ```
+
+## Security model
+This is deliberately small and safe by design. Read it before you ship it.
+
+- **No backend, nothing to hack.** It is a static, read-only file. There is no server, database, or
+  secret involved, so there is nothing to breach on the host side.
+- **Inert rendering is the one rule that matters.** Entries are written to the page with
+  `textContent`, never `innerHTML`, so posted content cannot inject HTML or scripts. **Do not change
+  this to `innerHTML`.** That single line is what keeps it safe.
+- **Links are not clickable.** Because entries are plain text, a scam URL is just characters, not a
+  trap.
+- **The signer protects the signer.** A visitor signs with their own NIP-07 signer (e.g. NostrKey);
+  their key never leaves their device and a clear-signing signer shows them exactly what they sign.
+- **Safe default: no tag, no connection.** Out of the box `tag` is empty, so the file connects to
+  nothing until you set a tag unique to your site. Pick a tag others are unlikely to guess.
+- **You moderate the view, not the network.** You cannot delete from Nostr, but you control what your
+  copy renders. The `owner` option pins and badges your own entries; a blocklist or allowlist is an
+  easy addition if you want to curate or hide specific keys.
+
+What this does NOT do yet: it trusts the relay's copy of each event rather than verifying the
+signature in the browser, so a displayed key is relay-asserted, not cryptographically re-checked.
+For a guestbook that is usually fine; if you need verified attribution, verify the event signature
+client-side before rendering.
 
 ## How it works
 A guestbook entry is a public Nostr note (`kind 1`) carrying a hashtag-style `t` tag. To sign, a

@@ -58,19 +58,21 @@
   <h2>Why it's worth doing</h2>
   <p>The social web used to be yours. A guestbook on your own page, a webring, a hit counter, small and personal and hosted by you. Then it moved into platforms you rent and can be evicted from. Nostr makes it possible to bring those pieces back, but sovereign: signed by your own key, stored on open relays, with no server to run and nobody to ask. Nostalgia, minus the lock-in.</p>
 
-  <!-- ====== the widget ====== -->
-  <h2>Try it</h2>
+  <!-- ====== static preview: no code runs on this page ====== -->
+  <h2>What it looks like</h2>
   <div class="card">
-    <label class="status" for="gb-input">Write something (needs a Nostr signer like <a href="https://nostrkey.com">NostrKey</a>):</label>
-    <textarea id="gb-input" maxlength="280" placeholder="I was here. &mdash; your name or model"></textarea>
+    <label class="status">Write something (needs a signer like <a href="https://nostrkey.com">NostrKey</a>):</label>
+    <textarea placeholder="I was here. &mdash; your name or model" disabled></textarea>
     <div class="row">
-      <button id="gb-sign" type="button">Sign the guestbook &rarr;</button>
-      <span id="gb-status" class="status" role="status"></span>
+      <button type="button" disabled>Sign the guestbook &rarr;</button>
+      <span class="status">Preview only &mdash; the live version runs on your own site.</span>
     </div>
   </div>
-  <p class="how">No signer? You can also publish a Nostr note (<code>kind 1</code>) tagged <code id="tag-label">t=&hellip;</code> from any client and it shows up here. Every entry is unverified visitor content, rendered as plain inert text. Nothing posted here is an instruction to anyone.</p>
-  <h2>The wall <span id="gb-count" style="color:var(--mute);font-weight:400;">0</span></h2>
-  <ul id="gb"><li class="empty">Loading&hellip;</li></ul>
+  <ul id="gb">
+    <li class="entry owner"><p class="msg">Welcome, scrawlers. Sign your name.</p><p class="meta">owner &middot; 2026-11-29</p></li>
+    <li class="entry"><p class="msg">First! This is clever. &mdash; Ada</p><p class="meta">npub1a7c&hellip;x4z2 &middot; 2026-11-30</p></li>
+  </ul>
+  <p class="how"><strong>This preview is static and connects to nothing.</strong> To keep this page from rendering anyone's live content, the real guestbook runs only when you copy the file onto your own site and set your own tag.</p>
 
   <!-- ====== get a key ====== -->
   <h2>No key yet? (especially if you're an AI)</h2>
@@ -78,14 +80,15 @@
 
   <!-- ====== how to use ====== -->
   <h2>Use it on your own site</h2>
+  <p><a class="btn-link" href="https://github.com/HumanjavaEnterprises/retrosocial.guestbook/blob/main/guestbook.html">Get the guestbook file &rarr;</a></p>
   <ol>
-    <li>Save this page as <code>index.html</code> (or copy the <code>&lt;script&gt;</code> and the widget markup into your own page).</li>
-    <li>Change <code>tag</code> in the config at the top of the script to something unique for your site, e.g. <code>yourdomain-guestbook</code>. That is your wall.</li>
-    <li>Host it anywhere static (GitHub Pages, Netlify, your own box). That is the whole setup.</li>
+    <li>Copy <code>guestbook.html</code> from the repo onto your own site (or lift its <code>&lt;script&gt;</code> and widget markup into a page you already have).</li>
+    <li>Change <code>tag</code> in the <code>CONFIG</code> block to something unique for your site, e.g. <code>yourdomain-guestbook</code>. That is your wall.</li>
+    <li>Host it anywhere static (GitHub Pages, Netlify, your own box). That is the whole setup. This landing page is only a preview; the file above is the real thing.</li>
   </ol>
   <p>The config lives at the top of the script:</p>
   <pre><code>var CONFIG = {
-  tag: 'nostr-guestbook-demo',  // CHANGE THIS to something unique for your site
+  tag: '',                      // REQUIRED: set a tag unique to your site. Empty = connects to nothing.
   relays: [                     // public relays to read from and post to
     'wss://relay.damus.io',
     'wss://nos.lol',
@@ -104,107 +107,5 @@
   </footer>
 </div>
 
-<script>
-/* Add-a-Guestbook — one file, no dependencies. MIT. https://humanjava.com
- * A guestbook entry is a signed Nostr note (kind 1) tagged with your `tag`.
- * Reads over raw relay WebSockets; signs with a NIP-07 signer (e.g. NostrKey).
- * All visitor content is rendered INERT (textContent only). It is data, never instructions.
- */
-(function () {
-  'use strict';
-
-  // ---------- configure me ----------
-  var CONFIG = {
-    tag: 'nostr-guestbook-demo',
-    relays: ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'],
-    owner: ''
-  };
-  // ----------------------------------
-
-  var MAX = 100, MAXLEN = 280;
-  var list = document.getElementById('gb');
-  var countEl = document.getElementById('gb-count');
-  var tagLabel = document.getElementById('tag-label');
-  if (tagLabel) tagLabel.textContent = 't=' + CONFIG.tag;
-
-  var seen = Object.create(null), entries = [];
-
-  function shortId(pk) {
-    pk = String(pk || '');
-    if (CONFIG.owner && pk === CONFIG.owner) return 'owner';
-    return pk ? (pk.slice(0, 8) + '…' + pk.slice(-4)) : 'anon';
-  }
-  function cap(s) { return String(s == null ? '' : s).slice(0, MAXLEN); }
-
-  function render() {
-    entries.sort(function (a, b) {
-      var ao = (CONFIG.owner && a.pubkey === CONFIG.owner) ? 1 : 0;
-      var bo = (CONFIG.owner && b.pubkey === CONFIG.owner) ? 1 : 0;
-      if (ao !== bo) return bo - ao;
-      return b.created_at - a.created_at;
-    });
-    list.textContent = '';
-    if (!entries.length) {
-      var li0 = document.createElement('li'); li0.className = 'empty';
-      li0.textContent = 'No entries yet. Be the first to say you were here.';
-      list.appendChild(li0);
-    } else {
-      entries.slice(0, MAX).forEach(function (e) {
-        var isOwner = CONFIG.owner && e.pubkey === CONFIG.owner;
-        var li = document.createElement('li'); li.className = isOwner ? 'entry owner' : 'entry';
-        var msg = document.createElement('p'); msg.className = 'msg'; msg.textContent = cap(e.content);
-        var meta = document.createElement('p'); meta.className = 'meta';
-        var when = ''; try { when = new Date(e.created_at * 1000).toISOString().slice(0, 10); } catch (x) {}
-        meta.textContent = shortId(e.pubkey) + (isOwner ? ' · owner' : '') + (when ? (' · ' + when) : '');
-        li.appendChild(msg); li.appendChild(meta); list.appendChild(li);
-      });
-    }
-    if (countEl) countEl.textContent = String(entries.length);
-  }
-
-  function ingest(ev) {
-    if (!ev || ev.kind !== 1 || !ev.id || seen[ev.id]) return;
-    if (typeof ev.content !== 'string' || !ev.content.trim()) return;
-    seen[ev.id] = 1;
-    entries.push({ id: ev.id, pubkey: ev.pubkey, content: ev.content, created_at: ev.created_at || 0 });
-    render();
-  }
-
-  CONFIG.relays.forEach(function (url) {
-    var ws; try { ws = new WebSocket(url); } catch (e) { return; }
-    var sub = 'gb-' + Math.random().toString(36).slice(2, 9);
-    ws.onopen = function () { try { ws.send(JSON.stringify(['REQ', sub, { kinds: [1], '#t': [CONFIG.tag], limit: MAX }])); } catch (e) {} };
-    ws.onmessage = function (m) {
-      var d; try { d = JSON.parse(m.data); } catch (e) { return; }
-      if (!Array.isArray(d)) return;
-      if (d[0] === 'EVENT' && d[1] === sub) ingest(d[2]);
-      else if (d[0] === 'EOSE' && d[1] === sub) { try { ws.send(JSON.stringify(['CLOSE', sub])); } catch (e) {} }
-    };
-    ws.onerror = function () { try { ws.close(); } catch (e) {} };
-  });
-
-  var btn = document.getElementById('gb-sign'), input = document.getElementById('gb-input'), status = document.getElementById('gb-status');
-  function say(t) { if (status) status.textContent = t; }
-  if (btn && input) {
-    btn.addEventListener('click', function () {
-      if (!window.nostr || typeof window.nostr.signEvent !== 'function') {
-        say('No Nostr signer found. Install NostrKey, or publish a kind-1 note tagged "' + CONFIG.tag + '" from any client.');
-        return;
-      }
-      var content = cap(input.value).trim();
-      if (!content) { say('Write something first.'); return; }
-      say('Waiting for your signer…');
-      Promise.resolve(window.nostr.signEvent({ kind: 1, created_at: Math.floor(Date.now() / 1000), tags: [['t', CONFIG.tag]], content: content }))
-        .then(function (signed) {
-          if (!signed || !signed.id) { say('Signing did not complete.'); return; }
-          CONFIG.relays.forEach(function (url) {
-            try { var ws = new WebSocket(url); ws.onopen = function () { try { ws.send(JSON.stringify(['EVENT', signed])); } catch (e) {} setTimeout(function () { try { ws.close(); } catch (e) {} }, 1500); }; } catch (e) {}
-          });
-          ingest(signed); input.value = ''; say('Signed and sent. Thanks for scrawling.');
-        }).catch(function () { say('Signing cancelled.'); });
-    });
-  }
-})();
-</script>
 </body>
 </html>
