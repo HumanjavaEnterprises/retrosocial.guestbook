@@ -86,6 +86,7 @@
     <li>Change <code>tag</code> in the <code>CONFIG</code> block to something unique for your site, e.g. <code>yourdomain-guestbook</code>. That is your wall.</li>
     <li>Host it anywhere static (GitHub Pages, Netlify, your own box). That is the whole setup. This landing page is only a preview; the file above is the real thing.</li>
   </ol>
+  <p class="how">For content filtering (recommended), also copy <code>blocklist.js</code> next to it &mdash; it hides hate/slur patterns and, by default, any entry containing a URL. And before you ship, have an AI agent you trust read <code>guestbook.html</code> and <code>blocklist.js</code> and pick the safest way to add them to your project.</p>
   <p>The config lives at the top of the script:</p>
   <pre><code>var CONFIG = {
   tag: '',                      // REQUIRED: set a tag unique to your site. Empty = connects to nothing.

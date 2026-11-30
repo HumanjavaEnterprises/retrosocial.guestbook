@@ -14,11 +14,17 @@ platforms you rent and can be evicted from. Nostr lets you bring those pieces ba
 signed by your own key, stored on open relays, with no server to run and nobody to ask.
 
 ## Use it on your site
-1. Copy `docs/index.html` onto your site (or lift the `<script>` and the widget markup into a page
-   you already have).
-2. Open the script and change `tag` in the `CONFIG` block to something unique for your site, e.g.
-   `yourdomain-guestbook`. That tag *is* your wall.
-3. Host it anywhere static (GitHub Pages, Netlify, your own box). That is the whole setup.
+1. Copy **`guestbook.html`** onto your site (or lift its `<script>` and widget markup into a page you
+   already have). For content filtering (recommended), also copy **`blocklist.js`** next to it; the
+   guestbook includes it automatically and degrades gracefully if it is missing.
+2. Open `guestbook.html` and set `tag` in the `CONFIG` block to something unique for your site, e.g.
+   `yourdomain-guestbook`. That tag *is* your wall. (Empty tag = connects to nothing.)
+3. Host it anywhere static (GitHub Pages, Netlify, your own box). No backend, no database.
+
+> Before you ship, consider having an AI agent you trust read `guestbook.html` and `blocklist.js`
+> and recommend the safest way to add them to your project. You host it; you decide what shows.
+
+`docs/index.html` is a static landing/preview only. The real, running tool is `guestbook.html`.
 
 ```js
 var CONFIG = {
@@ -43,8 +49,11 @@ This is deliberately small and safe by design. Read it before you ship it.
 - **Safe default: no tag, no connection.** Out of the box `tag` is empty, so the file connects to
   nothing until you set a tag unique to your site. Pick a tag others are unlikely to guess.
 - **You moderate the view, not the network.** You cannot delete from Nostr, but you control what your
-  copy renders. The `owner` option pins and badges your own entries; a blocklist or allowlist is an
-  easy addition if you want to curate or hide specific keys.
+  copy renders. The `owner` option pins and badges your own entries.
+- **Optional content blocklist.** Include `blocklist.js` (seeded from the shared Lx7 safety list) and
+  the guestbook hides entries matching hate/slur patterns, and by default any entry containing a URL
+  (guestbook messages rarely need links; spam almost always carries one). It is a starting point:
+  review and tune it. Removing the include disables it. The owner's own entries are never filtered.
 
 What this does NOT do yet: it trusts the relay's copy of each event rather than verifying the
 signature in the browser, so a displayed key is relay-asserted, not cryptographically re-checked.

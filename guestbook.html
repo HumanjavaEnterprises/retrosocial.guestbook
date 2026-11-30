@@ -54,6 +54,7 @@
   <ul id="gb"><li class="empty">Loading&hellip;</li></ul>
 </div>
 
+<script src="blocklist.js"></script>
 <script>
 (function () {
   'use strict';
@@ -102,9 +103,19 @@
       li.appendChild(msg); li.appendChild(meta); list.appendChild(li);
     });
   }
+  function blocked(pubkey, text) {
+    if (CONFIG.owner && pubkey === CONFIG.owner) return false; // trust the owner's own entries
+    var bl = window.RETROSOCIAL_BLOCKLIST;
+    if (!bl) return false;
+    text = String(text || ''); var i;
+    if (bl.patterns) { for (i = 0; i < bl.patterns.length; i++) { try { if (bl.patterns[i].test(text)) return true; } catch (e) {} } }
+    if (bl.blockUrls && bl.urlPattern) { try { if (bl.urlPattern.test(text)) return true; } catch (e) {} }
+    return false;
+  }
   function ingest(ev) {
     if (!ev || ev.kind !== 1 || !ev.id || seen[ev.id]) return;
     if (typeof ev.content !== 'string' || !ev.content.trim()) return;
+    if (blocked(ev.pubkey, ev.content)) return;
     seen[ev.id] = 1;
     entries.push({ id: ev.id, pubkey: ev.pubkey, content: ev.content, created_at: ev.created_at || 0 });
     render();
