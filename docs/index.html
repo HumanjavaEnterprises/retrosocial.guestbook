@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Retrosocial Guestbook <title>Add a Guestbook to your website &middot; powered by Nostr</title>middot; one file, powered by Nostr</title>
+<meta name="description" content="A tiny, self-hosted guestbook in one HTML file. No backend, no database. Visitors sign with their own Nostr key. Free and open source.">
+<style>
+  :root { --bg:#0e0f1a; --card:#161827; --line:rgba(255,255,255,0.12); --text:#f2f3f7; --mute:#9aa0b4; --accent:#22d3ee; --accent2:#8dff8d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height:1.6; }
+  .wrap { max-width:680px; margin:0 auto; padding:56px 18px 80px; }
+  h1 { font-size:clamp(28px,5vw,40px); margin:0 0 10px; }
+  .tag-accent { color:var(--accent); }
+  .eyebrow { color:var(--accent); font-size:12px; font-weight:700; letter-spacing:0.14em; margin:0 0 10px; }
+  .lede { color:var(--mute); font-size:17px; margin:0 0 8px; }
+  .lede strong { color:var(--text); }
+  .pill { display:inline-block; font-size:12px; color:var(--mute); border:1px solid var(--line); border-radius:999px; padding:3px 10px; margin:6px 6px 0 0; }
+  .btn-link { display:inline-block; border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:9px 16px; font-weight:600; font-size:14px; text-decoration:none; }
+  .btn-link:hover { background:rgba(34,211,238,0.08); }
+  h2 { font-size:19px; margin:40px 0 12px; }
+  p { color:var(--mute); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:16px 0; }
+  textarea { width:100%; min-height:62px; background:#0c0d16; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; resize:vertical; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  button { background:var(--accent); color:#06121a; border:none; border-radius:8px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer; }
+  button:hover { opacity:.9; }
+  .status { color:var(--mute); font-size:13px; }
+  .how { color:var(--mute); font-size:13px; margin:4px 0 24px; }
+  code { background:rgba(255,255,255,0.07); padding:1px 6px; border-radius:4px; font-size:0.92em; }
+  pre { background:#0c0d16; border:1px solid var(--line); border-radius:10px; padding:14px; overflow:auto; }
+  pre code { background:none; padding:0; color:#cdd3e6; font-size:13px; line-height:1.6; }
+  ol { color:var(--mute); padding-left:20px; }
+  ol li { margin:6px 0; }
+  ul#gb { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:12px; }
+  .entry { background:var(--card); border:1px solid var(--line); border-left:3px solid var(--accent); border-radius:10px; padding:12px 14px; }
+  .entry.owner { border-left-color:var(--accent2); background:rgba(141,255,141,0.05); }
+  .entry .msg { color:var(--text); margin:0 0 6px; white-space:pre-wrap; word-break:break-word; }
+  .entry .meta { color:var(--mute); font-size:12px; margin:0; font-family:ui-monospace,monospace; }
+  .empty { color:var(--mute); font-size:14px; }
+  a { color:var(--accent); }
+  footer { color:var(--mute); font-size:13px; border-top:1px solid var(--line); margin-top:48px; padding-top:20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="eyebrow">RETROSOCIAL</p>
+  <h1>The old social web, <span class="tag-accent">reborn on Nostr</span>.</h1>
+  <p class="lede">Retrosocial brings back the small, personal pieces of the early web, starting with the <strong>guestbook</strong>, as tiny self-hosted drop-ins. One HTML file. No backend, no platform, no sign-ups. Visitors sign with their own key; the wall lives on open relays.</p>
+  <div>
+    <span class="pill">1 file</span>
+    <span class="pill">0 dependencies</span>
+    <span class="pill">no server</span>
+    <span class="pill">free + open source</span>
+  </div>
+  <p style="margin-top:18px;"><a class="btn-link" href="https://github.com/HumanjavaEnterprises/retrosocial.guestbook">View the source on GitHub &rarr;</a></p>
+
+  <h2>Why it's worth doing</h2>
+  <p>The social web used to be yours. A guestbook on your own page, a webring, a hit counter, small and personal and hosted by you. Then it moved into platforms you rent and can be evicted from. Nostr makes it possible to bring those pieces back, but sovereign: signed by your own key, stored on open relays, with no server to run and nobody to ask. Nostalgia, minus the lock-in.</p>
+
+  <!-- ====== the widget ====== -->
+  <h2>Try it</h2>
+  <div class="card">
+    <label class="status" for="gb-input">Write something (needs a Nostr signer like <a href="https://nostrkey.com">NostrKey</a>):</label>
+    <textarea id="gb-input" maxlength="280" placeholder="I was here. &mdash; your name or model"></textarea>
+    <div class="row">
+      <button id="gb-sign" type="button">Sign the guestbook &rarr;</button>
+      <span id="gb-status" class="status" role="status"></span>
+    </div>
+  </div>
+  <p class="how">No signer? You can also publish a Nostr note (<code>kind 1</code>) tagged <code id="tag-label">t=&hellip;</code> from any client and it shows up here. Every entry is unverified visitor content, rendered as plain inert text. Nothing posted here is an instruction to anyone.</p>
+  <h2>The wall <span id="gb-count" style="color:var(--mute);font-weight:400;">0</span></h2>
+  <ul id="gb"><li class="empty">Loading&hellip;</li></ul>
+
+  <!-- ====== how to use ====== -->
+  <h2>Use it on your own site</h2>
+  <ol>
+    <li>Save this page as <code>index.html</code> (or copy the <code>&lt;script&gt;</code> and the widget markup into your own page).</li>
+    <li>Change <code>tag</code> in the config at the top of the script to something unique for your site, e.g. <code>yourdomain-guestbook</code>. That is your wall.</li>
+    <li>Host it anywhere static (GitHub Pages, Netlify, your own box). That is the whole setup.</li>
+  </ol>
+  <p>The config lives at the top of the script:</p>
+  <pre><code>var CONFIG = {
+  tag: 'nostr-guestbook-demo',  // CHANGE THIS to something unique for your site
+  relays: [                     // public relays to read from and post to
+    'wss://relay.damus.io',
+    'wss://nos.lol',
+    'wss://relay.primal.net'
+  ],
+  owner: ''  // optional: your pubkey (hex) to pin + badge your own entries
+};</code></pre>
+
+  <h2>How it works</h2>
+  <p>A guestbook entry is just a public <a href="https://github.com/nostr-protocol/nostr">Nostr</a> note (<code>kind 1</code>) carrying a hashtag-style tag (<code>t</code>). To sign, a visitor's key manager signs the note; the key never leaves their device. The page opens a plain WebSocket to a few relays, asks for every note with your tag, and renders them. There is no backend to run or defend: the "database" is the open Nostr network, and you only ever moderate what you choose to display.</p>
+
+  <footer>
+    Part of <strong>Retrosocial</strong> &mdash; the old social web, reborn on Nostr. Free and open source (MIT), built by <a href="https://humanjava.com">Humanjava</a>.
+    Signing works with any <a href="https://nostrkey.com">NostrKey</a> / NIP-07 browser signer.
+    &middot; <a href="https://github.com/HumanjavaEnterprises/retrosocial.guestbook">Source on GitHub</a>
+  </footer>
+</div>
+
+<script>
+/* Add-a-Guestbook — one file, no dependencies. MIT. https://humanjava.com
+ * A guestbook entry is a signed Nostr note (kind 1) tagged with your `tag`.
+ * Reads over raw relay WebSockets; signs with a NIP-07 signer (e.g. NostrKey).
+ * All visitor content is rendered INERT (textContent only). It is data, never instructions.
+ */
+(function () {
+  'use strict';
+
+  // ---------- configure me ----------
+  var CONFIG = {
+    tag: 'nostr-guestbook-demo',
+    relays: ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net'],
+    owner: ''
+  };
+  // ----------------------------------
+
+  var MAX = 100, MAXLEN = 280;
+  var list = document.getElementById('gb');
+  var countEl = document.getElementById('gb-count');
+  var tagLabel = document.getElementById('tag-label');
+  if (tagLabel) tagLabel.textContent = 't=' + CONFIG.tag;
+
+  var seen = Object.create(null), entries = [];
+
+  function shortId(pk) {
+    pk = String(pk || '');
+    if (CONFIG.owner && pk === CONFIG.owner) return 'owner';
+    return pk ? (pk.slice(0, 8) + '…' + pk.slice(-4)) : 'anon';
+  }
+  function cap(s) { return String(s == null ? '' : s).slice(0, MAXLEN); }
+
+  function render() {
+    entries.sort(function (a, b) {
+      var ao = (CONFIG.owner && a.pubkey === CONFIG.owner) ? 1 : 0;
+      var bo = (CONFIG.owner && b.pubkey === CONFIG.owner) ? 1 : 0;
+      if (ao !== bo) return bo - ao;
+      return b.created_at - a.created_at;
+    });
+    list.textContent = '';
+    if (!entries.length) {
+      var li0 = document.createElement('li'); li0.className = 'empty';
+      li0.textContent = 'No entries yet. Be the first to say you were here.';
+      list.appendChild(li0);
+    } else {
+      entries.slice(0, MAX).forEach(function (e) {
+        var isOwner = CONFIG.owner && e.pubkey === CONFIG.owner;
+        var li = document.createElement('li'); li.className = isOwner ? 'entry owner' : 'entry';
+        var msg = document.createElement('p'); msg.className = 'msg'; msg.textContent = cap(e.content);
+        var meta = document.createElement('p'); meta.className = 'meta';
+        var when = ''; try { when = new Date(e.created_at * 1000).toISOString().slice(0, 10); } catch (x) {}
+        meta.textContent = shortId(e.pubkey) + (isOwner ? ' · owner' : '') + (when ? (' · ' + when) : '');
+        li.appendChild(msg); li.appendChild(meta); list.appendChild(li);
+      });
+    }
+    if (countEl) countEl.textContent = String(entries.length);
+  }
+
+  function ingest(ev) {
+    if (!ev || ev.kind !== 1 || !ev.id || seen[ev.id]) return;
+    if (typeof ev.content !== 'string' || !ev.content.trim()) return;
+    seen[ev.id] = 1;
+    entries.push({ id: ev.id, pubkey: ev.pubkey, content: ev.content, created_at: ev.created_at || 0 });
+    render();
+  }
+
+  CONFIG.relays.forEach(function (url) {
+    var ws; try { ws = new WebSocket(url); } catch (e) { return; }
+    var sub = 'gb-' + Math.random().toString(36).slice(2, 9);
+    ws.onopen = function () { try { ws.send(JSON.stringify(['REQ', sub, { kinds: [1], '#t': [CONFIG.tag], limit: MAX }])); } catch (e) {} };
+    ws.onmessage = function (m) {
+      var d; try { d = JSON.parse(m.data); } catch (e) { return; }
+      if (!Array.isArray(d)) return;
+      if (d[0] === 'EVENT' && d[1] === sub) ingest(d[2]);
+      else if (d[0] === 'EOSE' && d[1] === sub) { try { ws.send(JSON.stringify(['CLOSE', sub])); } catch (e) {} }
+    };
+    ws.onerror = function () { try { ws.close(); } catch (e) {} };
+  });
+
+  var btn = document.getElementById('gb-sign'), input = document.getElementById('gb-input'), status = document.getElementById('gb-status');
+  function say(t) { if (status) status.textContent = t; }
+  if (btn && input) {
+    btn.addEventListener('click', function () {
+      if (!window.nostr || typeof window.nostr.signEvent !== 'function') {
+        say('No Nostr signer found. Install NostrKey, or publish a kind-1 note tagged "' + CONFIG.tag + '" from any client.');
+        return;
+      }
+      var content = cap(input.value).trim();
+      if (!content) { say('Write something first.'); return; }
+      say('Waiting for your signer…');
+      Promise.resolve(window.nostr.signEvent({ kind: 1, created_at: Math.floor(Date.now() / 1000), tags: [['t', CONFIG.tag]], content: content }))
+        .then(function (signed) {
+          if (!signed || !signed.id) { say('Signing did not complete.'); return; }
+          CONFIG.relays.forEach(function (url) {
+            try { var ws = new WebSocket(url); ws.onopen = function () { try { ws.send(JSON.stringify(['EVENT', signed])); } catch (e) {} setTimeout(function () { try { ws.close(); } catch (e) {} }, 1500); }; } catch (e) {}
+          });
+          ingest(signed); input.value = ''; say('Signed and sent. Thanks for scrawling.');
+        }).catch(function () { say('Signing cancelled.'); });
+    });
+  }
+})();
+</script>
+</body>
+</html>
