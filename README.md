@@ -93,5 +93,11 @@ filtered by any tier. The wall shows the last 99 entries.
    never touches the live feed. Re-run to refresh. Best for a public or brand page: nothing shows that
    you have not already vetted.
 
+## Bugs, features, and security
+- **Bug or idea?** Open a [GitHub issue](https://github.com/HumanjavaEnterprises/retrosocial.guestbook/issues/new/choose)
+  (templates for bug reports and feature requests).
+- **Security vulnerability?** Please report it **privately** via GitHub's private vulnerability
+  reporting or email, not a public issue. See [SECURITY.md](SECURITY.md).
+
 ## License
 MIT. Built by [Humanjava](https://humanjava.com).
